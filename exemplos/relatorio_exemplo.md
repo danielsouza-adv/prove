@@ -195,4 +195,4 @@ Política informada: Claude (Anthropic) · vigente desde 2024-01-01
 
 Os achados indicam onde a cadeia de titularidade precisa ser verificada em documento: contrato de cessão de direitos patrimoniais de cada contribuidor, vigência à época da contribuição, política de uso de IA e compatibilidade das licenças com o modelo de distribuição do produto.
 
-**Laudo de Proveniência**: análise documental, parecer e laudo assinado para apresentação a investidor, comprador ou contratante. danielssouza.com | (61) 98379-0033
+**Laudo de Proveniência**: análise documental, parecer e laudo assinado para apresentação a investidor, comprador ou contratante. danielssouza.com | (61) 99878-0564
