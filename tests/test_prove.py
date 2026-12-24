@@ -37,11 +37,11 @@ class Repo(object):
         with open(p_, "w", encoding="utf-8") as f:
             f.write(conteudo)
 
-    def commit(self, nome, email, data, arquivos=None, msg="alteração"):
+    def commit(self, nome, email, data, arquivos=None, msg="alteração", hora="12:00:00"):
         for c, t in (arquivos or {}).items():
             self.escrever(c, t)
         self.git("add", "-A")
-        quando = data + "T12:00:00+00:00"
+        quando = data + "T" + hora + "+00:00"
         self.git("commit", "-q", "--allow-empty", "-m", msg, env={
             "GIT_AUTHOR_NAME": nome, "GIT_AUTHOR_EMAIL": email, "GIT_AUTHOR_DATE": quando,
             "GIT_COMMITTER_NAME": nome, "GIT_COMMITTER_EMAIL": email, "GIT_COMMITTER_DATE": quando})
@@ -126,6 +126,60 @@ version = "1"
         self.assertEqual(d["project"]["dependencies"], ["requests>=2", "flask"])
         self.assertEqual(d["tool"]["poetry"]["dependencies"]["django"]["version"], "^4.2")
         self.assertEqual(d["package"][0]["name"], "a")
+
+
+class TestIndiciosIA(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo()
+
+    def tearDown(self):
+        self.repo.limpar()
+
+    def _historico_normal(self):
+        r = self.repo
+        r.commit("Bia", "bia@empresa.com.br", "2023-12-01", {"base.py": linhas(9000)})   # base grande (bloco importado)
+        for i, mes in enumerate(["2024-01", "2024-02", "2024-03", "2024-04"]):
+            r.commit("Ana", "ana@empresa.com.br", mes + "-10", {"m%d.py" % i: linhas(300)})
+        return r
+
+    def test_sem_indicios(self):
+        r = self._historico_normal()
+        _, dados, md, _ = rodar(r.dir)
+        self.assertEqual(dados["indicios"], {"volume": [], "salto": [], "ramos": []})
+        self.assertFalse(codigos(dados) & {"IA-IND-VOLUME", "IA-IND-SALTO", "IA-IND-RAMO", "IA-IND-SEMDECL"})
+        self.assertIn("Nenhum indício encontrado", md)
+
+    def test_volume_salto_e_ramo_sem_declaracao(self):
+        r = self._historico_normal()
+        r.commit("Ana", "ana@empresa.com.br", "2024-05-10", {"n1.py": linhas(200)}, hora="10:00:00")
+        r.commit("Ana", "ana@empresa.com.br", "2024-05-10", {"n2.py": linhas(2500)}, hora="10:20:00")
+        r.commit("Ana", "ana@empresa.com.br", "2024-05-12", {"n3.py": linhas(300)})
+        r.git("branch", "claude/nova-tela")
+        _, dados, md, _ = rodar(r.dir)
+        ind = dados["indicios"]
+        self.assertEqual(ind["volume"][0]["linhas"], 2500)
+        self.assertEqual(ind["volume"][0]["minutos_desde_anterior"], 20)
+        self.assertEqual(ind["salto"][0]["mes"], "2024-05")
+        self.assertEqual(ind["ramos"][0]["ramo"], "claude/nova-tela")
+        self.assertEqual(ind["ramos"][0]["ferramenta"], "Claude (Anthropic)")
+        self.assertTrue({"IA-IND-VOLUME", "IA-IND-SALTO", "IA-IND-RAMO"} <= codigos(dados, "info"))
+        self.assertIn("IA-IND-SEMDECL", codigos(dados, "amarelo"))
+        self.assertNotIn("vermelho", {a["cor"] for a in dados["achados"] if a["codigo"].startswith("IA-IND")})
+        self.assertIn("## Indícios de uso de IA (não é detecção)", md)
+
+    def test_ramo_fora_da_politica(self):
+        r = self._historico_normal()
+        r.git("branch", "cursor/ajuste")
+        _, dados, _, _ = rodar(r.dir, "--ferramentas-autorizadas", "claude")
+        self.assertIn("IA-IND-NAOAUT", codigos(dados, "amarelo"))
+
+    def test_bloco_importado_nao_conta_como_volume(self):
+        r = self.repo
+        r.commit("Ana", "ana@empresa.com.br", "2024-01-10", {"a.py": linhas(100)}, hora="10:00:00")
+        r.commit("Ana", "ana@empresa.com.br", "2024-01-10", {"b.py": linhas(5000)}, hora="10:10:00")
+        _, dados, _, _ = rodar(r.dir)
+        self.assertTrue(dados["git"]["importacoes"])
+        self.assertEqual(dados["indicios"]["volume"], [])
 
 
 class TestCenarios(unittest.TestCase):

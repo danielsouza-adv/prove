@@ -10,6 +10,7 @@ O PROVE roda no seu computador e, em poucos segundos, mostra onde a cadeia de ti
 - **Autoria**: quem escreveu o quê e quando, a partir do histórico do Git. Sinaliza e-mail pessoal, e-mail oculto, agência externa, autoria concentrada e código que entrou no repositório em bloco.
 - **Cruzamento com contratos**: compara o período de contribuição de cada pessoa com a vigência e a cláusula de cessão dos contratos.
 - **Uso de IA declarado**: coautoria de IA nos commits, agentes que commitam e arquivos de configuração (Claude, Copilot, Cursor e outros), confrontados com a política de ferramentas autorizadas.
+- **Indícios de uso de IA**: grande volume de código em pouco tempo, salto no ritmo de uma pessoa e ramos com nome de agente de IA, tirados só dos metadados do histórico. Indício não é prova: orienta as perguntas da due diligence.
 - **SBOM** no padrão CycloneDX, exigido cada vez mais em contrato corporativo e licitação.
 - **Integridade**: hash de cada arquivo gerado e referência ao commit exato analisado.
 
@@ -89,7 +90,7 @@ O PROVE pode rodar a cada mudança no repositório e manter o relatório sempre 
 
 ## O que o PROVE não faz
 
-- **Não detecta código gerado por IA.** Não existe método confiável para isso, e quem promete está vendendo o que não entrega. O PROVE inventaria o uso de IA **declarado** e o confronta com a política da empresa.
+- **Não detecta código gerado por IA.** Não existe método confiável para isso, e quem promete está vendendo o que não entrega. O PROVE inventaria o uso de IA **declarado**, confronta com a política da empresa e aponta **indícios** que têm explicação humana possível. Nenhum indício é tratado como prova.
 - Não lê nem valida contratos: usa a planilha informada.
 - Não substitui a análise documental da cadeia de cessão. O relatório indica onde olhar; a prova que importa numa transação é o documento.
 

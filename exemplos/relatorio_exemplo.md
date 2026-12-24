@@ -3,11 +3,11 @@
 **D'Souza Advocacia Empresarial** · Dr. Daniel de Souza · OAB/DF 71.124
 
 - Projeto analisado: `acme-pagamentos`
-- Data da varredura: 2026-10-19
-- Versão da ferramenta: PROVE 2.0.0
+- Data da varredura: 2026-12-24
+- Versão da ferramenta: PROVE 2.1.0
 - Modelo de distribuição: SaaS / acesso pela rede, sem entrega de software ao cliente
-- Commit analisado: `4020f76a0f07` (main)
-- Hash dos dados (SHA-256): `c0aef308ec953c93915ee64805f4bc756e8444b89541ab6ea34887ffda331ca3`
+- Commit analisado: `b3ba7c020339` (main)
+- Hash dos dados (SHA-256): `7e3d946712a3b0d17126efcd7aba68e13b52de2dda9182ca5b31448bbfe5af3d`
 
 ---
 
@@ -64,7 +64,7 @@ Não há contrato informado para estas pessoas. Sem vínculo formal, a regra é 
 
 1 commit(s) adicionaram parcela relevante do código de uma só vez. Pode indicar código desenvolvido fora deste histórico (repositório anterior, fornecedor, template, código gerado). A origem desses blocos precisa ser documentada.
 
-- d6eaee6c5a · 2023-03-01 · 2713 linhas (42.8%) · primeiro commit
+- 278730fc00 · 2023-03-01 · 2713 linhas (42.8%) · primeiro commit
 
 **🟡 AMARELO · Sócio sem cessão formalizada** `CES-SOCIO`
 
@@ -160,7 +160,7 @@ Linguagens (arquivos versionados): Python (7), JavaScript (1)
 
 | Commit | Data | Linhas | % do total | Autor |
 | --- | --- | ---: | ---: | --- |
-| `d6eaee6c5a` | 2023-03-01 | 2713 | 42.8% | Marina Costa (C01) |
+| `278730fc00` | 2023-03-01 | 2713 | 42.8% | Marina Costa (C01) |
 
 ## Uso de IA declarado
 
@@ -171,20 +171,26 @@ Linguagens (arquivos versionados): Python (7), JavaScript (1)
 
 Política informada: Claude (Anthropic) · vigente desde 2024-01-01
 
+## Indícios de uso de IA (não é detecção)
+
+Nenhum indício encontrado pelos critérios desta versão.
+
+> Indício não é prova. Cada um tem explicação humana possível e serve para orientar as perguntas da due diligence, não para concluir que houve uso de IA.
+
 ## Integridade e reprodutibilidade
 
-- Commit: `4020f76a0f07d7b32f6ad795e7725eb625d5d02f` · branch: main · remoto: —
+- Commit: `b3ba7c020339005974195e02ead926ffc28f186d` · branch: main · remoto: —
 - Alterações não commitadas no momento da varredura: 0
 - Clone raso: não
-- SHA-256 da ferramenta: `27e5a7668d03d613a930e5ddf40ac1ed7ea35a4ab5edda34770e2d6a483202b2`
-- SHA-256 dos dados: `c0aef308ec953c93915ee64805f4bc756e8444b89541ab6ea34887ffda331ca3`
+- SHA-256 da ferramenta: `d949f1f355d7233e1c7ed7425d80b8bd83caad357edfd8491e8acd3ee6d599d7`
+- SHA-256 dos dados: `7e3d946712a3b0d17126efcd7aba68e13b52de2dda9182ca5b31448bbfe5af3d`
 - Verificar: `python3 prove_scan.py --verificar <pasta-da-saida>`
 
 > A verificação mostra se a saída foi alterada depois de gerada. Ela não prova que a varredura rodou sobre o repositório real: para isso, a varredura pode ser feita em sessão acompanhada ou na integração contínua do cliente.
 
 ## Limitações desta varredura
 
-- A ferramenta **não** detecta código gerado por inteligência artificial. Não existe método confiável para isso. O que ela inventaria é o uso **declarado** (coautoria em commits, agentes, arquivos de configuração).
+- A ferramenta **não** detecta código gerado por inteligência artificial. Não existe método confiável para isso. O que ela inventaria é o uso **declarado** (coautoria em commits, agentes, arquivos de configuração) e **indícios** tirados dos metadados do histórico (volume, ritmo, nomes de ramos), que têm explicação humana possível.
 - Licenças são lidas conforme declaradas pelos mantenedores. Declaração incorreta do mantenedor não é detectável aqui.
 - A identidade do commit reflete a configuração do Git de quem commitou, que pode não corresponder à pessoa real.
 - Percentual de linhas e de commits mede volume, não autoria intelectual. Squash e rebase atribuem a autoria a quem integrou o código, não necessariamente a quem o escreveu.

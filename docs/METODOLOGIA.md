@@ -116,6 +116,18 @@ Cada commit humano é comparado com a vigência dos contratos da pessoa. Base: a
 | `IA-AGENTE` | ⚪ | Commits feitos por agente de IA |
 | `IA-NENHUM` | ⚪ | Nenhum registro declarado |
 
+### Indícios de uso de IA (não é detecção)
+
+Tirados só dos metadados do histórico: horário dos commits, contagem de linhas e nomes de ramos. Nenhum arquivo de código é aberto. Cada indício tem explicação humana possível, por isso nenhum é vermelho. Commits classificados como bloco importado (`AUT-IMPORTACAO`) ficam fora do cálculo de volume e de ritmo.
+
+| Código | Cor típica | Significado | Critério (v2.1) |
+| --- | --- | --- | --- |
+| `IA-IND-SEMDECL` | 🟡 | Indícios sem nenhum uso de IA declarado | ao menos um indício e nenhum registro declarado |
+| `IA-IND-NAOAUT` | 🟡 | Ramo de agente fora da política | ferramenta do ramo fora de `--ferramentas-autorizadas` |
+| `IA-IND-VOLUME` | ⚪ | Grande volume em pouco tempo | commit com 1.500+ linhas novas menos de 60 min depois do anterior da mesma pessoa |
+| `IA-IND-SALTO` | ⚪ | Salto no ritmo de uma pessoa | mês com 2.000+ linhas e 4x a mediana de pelo menos 3 meses anteriores da pessoa |
+| `IA-IND-RAMO` | ⚪ | Ramo com nome de agente de IA | ramos ou mensagens de merge com `claude/`, `copilot/`, `cursor/`, `codex/`, `devin/` e similares |
+
 ## Integridade
 
 `prove_dados.json` contém o SHA-256 do próprio conteúdo canônico e o SHA-256 da ferramenta que o gerou. `prove_hashes.sha256` lista o hash de cada arquivo de saída. `--verificar` confere os dois.
