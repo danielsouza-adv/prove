@@ -57,7 +57,7 @@ except ImportError:  # pragma: no cover - depende da versão do Python
     except ImportError:
         _toml = None
 
-VERSAO = "2.0.0"
+VERSAO = "2.1.0"
 
 ESCRITORIO = "D'Souza Advocacia Empresarial"
 RESPONSAVEL = "Dr. Daniel de Souza · OAB/DF 71.124"
@@ -1942,7 +1942,7 @@ def analisar_git(raiz):
                 adic += int(m[0])
                 rem += int(m[1])
         commits.append({"h": h, "nome": nome.strip(), "email": email.strip().lower(),
-                        "data": data[:10], "adic": adic, "rem": rem})
+                        "data": data[:10], "ts": data.strip(), "adic": adic, "rem": rem})
 
     info["total_commits"] = len(commits)
     if not commits:
@@ -2060,6 +2060,7 @@ def analisar_git(raiz):
                             "agente_ia": f, "primeiro_commit": i == 0})
     info["importacoes"] = sorted(imports, key=lambda x: -x["linhas"])[:10]
     info["_por_hash"] = por_hash
+    info["_commits_humanos"] = [(c["h"], c["ts"], c["adic"], por_hash.get(c["h"])) for c in humanos]
 
     arquivos = sh(["git", "-c", "core.quotepath=off", "ls-files", "-z", "--", "."], raiz)
     ling = Counter()
@@ -2176,6 +2177,82 @@ def analisar_ia(raiz, git):
     return {"ferramentas": ferramentas, "arquivos": arqs, "commits_analisados": total,
             "commits_com_registro_de_ia": com_ia,
             "pct_commits_com_ia": round(100.0 * com_ia / total, 1) if total else 0.0}
+
+
+# ---------------------------------------------------------------------------
+# Indícios de uso de IA (não é detecção)
+# ---------------------------------------------------------------------------
+# Só metadados do histórico: horário dos commits, contagem de linhas (numstat) e nomes de ramos.
+# Nenhum arquivo de código é aberto. Cada indício tem explicação humana possível; por isso nunca é vermelho.
+
+IND_VOLUME_LINHAS = 1500      # linhas novas num único commit...
+IND_VOLUME_MINUTOS = 60       # ...menos de uma hora depois do commit anterior da mesma pessoa
+IND_SALTO_FATOR = 4.0         # mês com 4x a mediana dos meses anteriores da mesma pessoa
+IND_SALTO_MIN_LINHAS = 2000
+IND_SALTO_MESES_ANTES = 3
+RE_RAMO_IA = re.compile(r"(?<![\w.-])(claude|copilot|cursor|codex|devin|jules|aider|cline|windsurf|sweep|lovable)/[\w./-]+", re.I)
+RAMO_FERRAMENTA = {
+    "claude": "Claude (Anthropic)", "copilot": "GitHub Copilot", "cursor": "Cursor", "codex": "OpenAI Codex/ChatGPT",
+    "devin": "Devin", "jules": "Google Gemini/Jules", "aider": "Aider", "cline": "Cline/Roo",
+    "windsurf": "Windsurf/Codeium", "sweep": "Sweep", "lovable": "Lovable",
+}
+
+
+def _instante(s):
+    try:
+        return datetime.fromisoformat((s or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def analisar_indicios(raiz, git):
+    res = {"volume": [], "salto": [], "ramos": []}
+    if not git.get("disponivel") or not git.get("total_commits"):
+        return res
+    importados = {i["commit"] for i in git.get("importacoes") or []}
+    por_id = defaultdict(list)
+    for h, ts, adic, aid in git.get("_commits_humanos") or []:
+        t = _instante(ts)
+        if aid and t and h[:10] not in importados:
+            por_id[aid].append((t, adic, h))
+    for aid in sorted(por_id):
+        lst = sorted(por_id[aid])
+        for (t0, _, _), (t1, adic, h) in zip(lst, lst[1:]):
+            minutos = (t1 - t0).total_seconds() / 60.0
+            if adic >= IND_VOLUME_LINHAS and 0 <= minutos < IND_VOLUME_MINUTOS:
+                res["volume"].append({"autor_id": aid, "commit": h[:10], "data": t1.date().isoformat(),
+                                      "linhas": adic, "minutos_desde_anterior": int(round(minutos))})
+        meses = defaultdict(int)
+        for t, adic, _ in lst:
+            meses[t.strftime("%Y-%m")] += adic
+        ordem = sorted(meses)
+        for i, m in enumerate(ordem):
+            antes = sorted(meses[x] for x in ordem[:i])
+            if len(antes) < IND_SALTO_MESES_ANTES:
+                continue
+            med = antes[len(antes) // 2]
+            if meses[m] >= IND_SALTO_MIN_LINHAS and meses[m] >= IND_SALTO_FATOR * max(med, 1):
+                res["salto"].append({"autor_id": aid, "mes": m, "linhas": meses[m], "mediana_anterior": med,
+                                     "fator": round(meses[m] / float(max(med, 1)), 1)})
+                break
+    res["volume"].sort(key=lambda x: -x["linhas"])
+    res["volume"] = res["volume"][:20]
+
+    escopo = ["--", "."] if git.get("subpasta") else []
+    refs = sh(["git", "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes"], raiz)
+    merges = sh(["git", "log", "--merges", "--format=%s"] + escopo, raiz)
+    vistos = set()
+    for origem, texto in (("ramo", refs), ("mensagem de merge", merges)):
+        for linha in texto.splitlines():
+            for m in RE_RAMO_IA.finditer(linha):
+                ramo = m.group(0).rstrip("./-")
+                chave = ramo.lower()
+                if chave in vistos:
+                    continue
+                vistos.add(chave)
+                res["ramos"].append({"ferramenta": RAMO_FERRAMENTA[m.group(1).lower()], "ramo": ramo, "origem": origem})
+    res["ramos"] = res["ramos"][:30]
+    return res
 
 
 def chave_ferramenta(s):
@@ -2659,6 +2736,41 @@ def avaliar(dados, ctx):
             "Não há coautoria de IA nos commits nem arquivos de configuração de ferramentas. Ausência de registro não "
             "prova ausência de uso: ferramentas de autocompletar normalmente não deixam rastro.")
 
+    # Indícios de uso de IA (não é detecção)
+    ind = dados.get("indicios") or {}
+    nomes_ind = {x["id"]: x["autor"] for x in g.get("identidades") or []}
+    if ind.get("volume"):
+        add("info", "IA-IND-VOLUME", "Indício: grande volume em pouco tempo",
+            "Commits de uma mesma pessoa com %d linhas novas ou mais, feitos menos de %d minutos depois do commit "
+            "anterior dela. É compatível com código gerado por ferramenta, mas também com código copiado, movido ou "
+            "escrito fora do repositório. Indício, não prova." % (IND_VOLUME_LINHAS, IND_VOLUME_MINUTOS),
+            ["%s · %s · %s · %d linhas · %d min depois do anterior" % (nomes_ind.get(v["autor_id"], v["autor_id"]),
+             v["commit"], v["data"], v["linhas"], v["minutos_desde_anterior"]) for v in ind["volume"]])
+    if ind.get("salto"):
+        add("info", "IA-IND-SALTO", "Indício: salto no ritmo de uma pessoa",
+            "Mês em que a produção de uma pessoa ficou %.0f vezes acima da mediana dos meses anteriores dela. Pode "
+            "marcar o início do uso de IA, mas também mudança de função, prazo de entrega ou migração de código. "
+            "Indício, não prova." % IND_SALTO_FATOR,
+            ["%s · %s · %d linhas (mediana anterior: %d; %.1fx)" % (nomes_ind.get(v["autor_id"], v["autor_id"]),
+             v["mes"], v["linhas"], v["mediana_anterior"], v["fator"]) for v in ind["salto"]])
+    if ind.get("ramos"):
+        add("info", "IA-IND-RAMO", "Indício: ramos com nome de agente de IA",
+            "Ramos com o prefixo que agentes de IA costumam usar (por exemplo, claude/ ou copilot/). O nome pode ter "
+            "sido escolhido por uma pessoa. Indício, não prova.",
+            ["%s · %s (%s)" % (r["ferramenta"], md(r["ramo"]), r["origem"]) for r in ind["ramos"]])
+        declaradas = {f["ferramenta"] for f in ia["ferramentas"]}
+        if pol:
+            fora = sorted({r["ferramenta"] for r in ind["ramos"]} - set(pol) - declaradas)
+            if fora:
+                add("amarelo", "IA-IND-NAOAUT", "Indício de ferramenta fora da política",
+                    "Há ramos com nome de agente de IA não incluído entre as ferramentas autorizadas (%s). Confirmar "
+                    "com o time se a ferramenta foi usada." % ", ".join(sorted(pol)), fora)
+    if (ind.get("volume") or ind.get("salto") or ind.get("ramos")) and not ia["ferramentas"]:
+        add("amarelo", "IA-IND-SEMDECL", "Indícios de IA sem uso declarado",
+            "O histórico não declara uso de IA, mas tem indícios dele (veja os achados IA-IND). Se a IA foi usada, "
+            "falta o registro e, possivelmente, a política. Se não foi, os indícios precisam de outra explicação "
+            "documentada. Em due diligence, essa é uma pergunta que o comprador vai fazer.")
+
     if not [x for x in A if x["cor"] in ("vermelho", "amarelo")]:
         add("verde", "OK", "Nenhum achado de risco automático",
             "A varredura não encontrou indicadores de risco. A verificação documental da cadeia de cessão continua necessária.")
@@ -2828,6 +2940,37 @@ def montar_relatorio(dados):
                                       (" · vigente desde %s" % dados["parametros"]["politica_ia_desde"])
                                       if dados["parametros"].get("politica_ia_desde") else ""))
 
+    a("## Indícios de uso de IA (não é detecção)\n")
+    ind = dados.get("indicios") or {}
+    nomes_r = {x["id"]: x["autor"] for x in g.get("identidades") or []}
+    if ind.get("volume") or ind.get("salto") or ind.get("ramos"):
+        if ind.get("volume"):
+            a("**Grande volume em pouco tempo** (%d+ linhas em menos de %d min desde o commit anterior da pessoa)\n"
+              % (IND_VOLUME_LINHAS, IND_VOLUME_MINUTOS))
+            a("| Pessoa | Commit | Data | Linhas | Minutos desde o anterior |")
+            a("| --- | --- | --- | ---: | ---: |")
+            for v in ind["volume"]:
+                a("| %s | `%s` | %s | %d | %d |" % (md(nomes_r.get(v["autor_id"], v["autor_id"])), v["commit"], v["data"],
+                                                  v["linhas"], v["minutos_desde_anterior"]))
+            a("")
+        if ind.get("salto"):
+            a("**Salto no ritmo** (mês com %.0fx a mediana dos meses anteriores da pessoa)\n" % IND_SALTO_FATOR)
+            a("| Pessoa | Mês | Linhas | Mediana anterior | Fator |")
+            a("| --- | --- | ---: | ---: | ---: |")
+            for v in ind["salto"]:
+                a("| %s | %s | %d | %d | %.1fx |" % (md(nomes_r.get(v["autor_id"], v["autor_id"])), v["mes"], v["linhas"],
+                                                    v["mediana_anterior"], v["fator"]))
+            a("")
+        if ind.get("ramos"):
+            a("**Ramos com nome de agente de IA**\n")
+            for r in ind["ramos"]:
+                a("- %s: `%s` (%s)" % (r["ferramenta"], r["ramo"], r["origem"]))
+            a("")
+    else:
+        a("Nenhum indício encontrado pelos critérios desta versão.\n")
+    a("> Indício não é prova. Cada um tem explicação humana possível e serve para orientar as perguntas da due "
+      "diligence, não para concluir que houve uso de IA.\n")
+
     if dados.get("inpi"):
         x = dados["inpi"]
         a("## Dossiê para registro de programa de computador (INPI)\n")
@@ -2853,7 +2996,8 @@ def montar_relatorio(dados):
     a("## Limitações desta varredura\n")
     for t in (
         "A ferramenta **não** detecta código gerado por inteligência artificial. Não existe método confiável para isso. "
-        "O que ela inventaria é o uso **declarado** (coautoria em commits, agentes, arquivos de configuração).",
+        "O que ela inventaria é o uso **declarado** (coautoria em commits, agentes, arquivos de configuração) e "
+        "**indícios** tirados dos metadados do histórico (volume, ritmo, nomes de ramos), que têm explicação humana possível.",
         "Licenças são lidas conforme declaradas pelos mantenedores. Declaração incorreta do mantenedor não é detectável aqui.",
         "A identidade do commit reflete a configuração do Git de quem commitou, que pode não corresponder à pessoa real.",
         "Percentual de linhas e de commits mede volume, não autoria intelectual. Squash e rebase atribuem a autoria a "
@@ -3049,6 +3193,7 @@ def main(argv=None):
             texto_lic = texto_lic or identificar_texto(ler_texto(os.path.join(raiz, a), 40000) or "")
 
     ia = analisar_ia(raiz, git)
+    indicios = analisar_indicios(raiz, git)
 
     cessao = None
     if args.contratos:
@@ -3081,6 +3226,7 @@ def main(argv=None):
         "dependencias": deps,
         "git": git,
         "ia": ia,
+        "indicios": indicios,
         "cessao": cessao,
     }
     ctx = {"distribuicao": args.distribuicao, "ferramentas_autorizadas": set(autorizadas),
